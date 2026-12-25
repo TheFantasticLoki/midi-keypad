@@ -28,6 +28,8 @@ class ReleaseVersion(unittest.TestCase):
     def test_versions(self):
         cases = {
             "v1.2.3": ("1.2.3", "10203", "false"),
+            "v1.2": ("1.2", "10200", "false"),
+            "v2.0-beta.1": ("2.0-beta.1", "20000", "true"),
             "v0.1.0": ("0.1.0", "100", "false"),
             "v2.0.0-beta.1": ("2.0.0-beta.1", "20000", "true"),
             "v10.99.99": ("10.99.99", "109999", "false"),
@@ -37,12 +39,12 @@ class ReleaseVersion(unittest.TestCase):
             self.assertEqual(self.version(tag), dict(name=name, code=code, prerelease=pre), tag)
 
     def test_rejected_tags(self):
-        for tag in ("1.2.3", "v1.2", "v1.2.3.4", "vfoo", "v1.100.0", "v1.2.100", "v0.0.0",
-                    "v01.2.3", "v1.02.3", "v-1.2.3", "v1.2.3 ", ""):
+        for tag in ("1.2.3", "v1", "v1.", "v1.2.", "v1.2.3.4", "vfoo", "v1.100.0", "v1.2.100", "v0.0.0",
+                    "v01.2.3", "v1.02.3", "v1.2.03", "v0.0", "v-1.2.3", "v1.2.3 ", ""):
             self.assertIsNone(self.version(tag), repr(tag))
 
     def test_codes_increase_with_versions(self):
-        tags = ["v0.0.1", "v0.1.0", "v0.99.99", "v1.0.0", "v1.0.1", "v1.10.0", "v2.0.0"]
+        tags = ["v0.0.1", "v0.1.0", "v0.99.99", "v1.0.0", "v1.0.1", "v1.2", "v1.2.1", "v1.10.0", "v2.0.0"]
         codes = [int(self.version(t)["code"]) for t in tags]
         self.assertEqual(codes, sorted(codes))
         self.assertEqual(len(set(codes)), len(codes))

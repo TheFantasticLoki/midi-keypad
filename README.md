@@ -112,10 +112,12 @@ first, which resets the app's settings.
 
 ## Releases
 
-Pushing a tag `vMAJOR.MINOR.PATCH` (e.g. `v1.2.0`, or `v1.2.0-beta.1` for a pre-release)
-runs `.github/workflows/release.yml`. It runs the tests, builds a release APK with version
+Pushing a tag `vMAJOR.MINOR[.PATCH]` (e.g. `v1.2` or `v1.2.0`, or `v1.3-beta.1` for a
+pre-release) runs `.github/workflows/release.yml`. It runs the tests, builds a release APK with version
 name `1.2.0` and version code `10200`, signs it with the key in the repository's secrets, and
-publishes it with a SHA-256 checksum as a GitHub release.
+publishes it with a SHA-256 checksum as a GitHub release. If `docs/releases/<version>.md` exists
+(e.g. `docs/releases/1.2.md` for `v1.2`), it becomes the release description, followed by
+GitHub's generated list of changes. Commit it before pushing the tag.
 
 Setting up a repository, the first time or for a fork:
 

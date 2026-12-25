@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v1.2.0 (or v1.2.0-beta.1 for a pre-release) to build a signed APK
+# Push a tag like v1.2 or v1.2.1 (v1.3-beta.1 for a pre-release) to build a signed APK
 # and publish it as a GitHub release. Signing secrets are described in the README.
 on:
   push:
@@ -70,7 +70,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          flags=(--generate-notes --title "midi-keypad ${{ steps.version.outputs.name }}")
+          flags=(--generate-notes --title "MIDI Keypad ${{ steps.version.outputs.name }}")
+          # A hand-written description, if there is one, goes above the generated changelog.
+          notes="docs/releases/${{ steps.version.outputs.name }}.md"
+          [ -f "$notes" ] && flags+=(--notes-file "$notes")
           [ "${{ steps.version.outputs.prerelease }}" = "true" ] && flags+=(--prerelease)
           gh release create "$GITHUB_REF_NAME" \
             "midi-keypad-${{ steps.version.outputs.name }}.apk" \
