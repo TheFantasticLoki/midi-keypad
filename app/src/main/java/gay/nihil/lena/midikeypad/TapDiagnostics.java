@@ -313,6 +313,21 @@ final class TapDiagnostics {
                 touchInterval.percentile(50), touchInterval.percentile(95));
     }
 
+    private static final long READOUT_REFRESH_MS = 250;
+    private long nextReadoutRefreshMs;
+
+    /**
+     * Redraws the readout at most four times a second, after a short delay, so the
+     * diagnostics don't add a redraw to every tap.
+     */
+    void requestReadoutRefresh(View view) {
+        long now = SystemClock.uptimeMillis();
+        if (now >= nextReadoutRefreshMs) {
+            nextReadoutRefreshMs = now + READOUT_REFRESH_MS;
+            view.postInvalidateDelayed(READOUT_REFRESH_MS);
+        }
+    }
+
     /** Schedules the redraws that fade a rejected-tap marker out. */
     void scheduleMarkerFade(View view) {
         view.postInvalidateDelayed(MARKER_LIFETIME_MS / 2);

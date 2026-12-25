@@ -19,6 +19,17 @@ public abstract class KeypadHandler {
     public void drawOverlay(Canvas canvas, int width, int height, float density) {
     }
 
+    private long overlayCounter;
+
+    /**
+     * A value that changes whenever the overlay would draw differently. The default
+     * changes on every call, so the overlay always redraws; handlers that can tell
+     * override it to skip redraws that would look identical.
+     */
+    public long overlayState() {
+        return overlayCounter++;
+    }
+
     /** Diagnostics only: why the last press was dropped, or null if unknown or accepted. */
     public String lastRejectReason() {
         return null;

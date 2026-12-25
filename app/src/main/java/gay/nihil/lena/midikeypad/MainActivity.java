@@ -32,6 +32,7 @@ public class MainActivity extends AppCompatActivity {
     CheckBox landscapeCheckBox;
     CheckBox screenContextCheckBox;
     CheckBox diagnosticsCheckBox;
+    CheckBox performanceHintCheckBox;
     SharedPreferences settings;
     SeekBar deadzoneSeekBar;
     SeekBar historySeekBar;
@@ -71,6 +72,10 @@ public class MainActivity extends AppCompatActivity {
         landscapeCheckBox = findViewById(R.id.landscape_checkbox);
         screenContextCheckBox = findViewById(R.id.screen_context_checkbox);
         diagnosticsCheckBox = findViewById(R.id.diagnostics_checkbox);
+        performanceHintCheckBox = findViewById(R.id.performance_hint_checkbox);
+        performanceHintCheckBox.setChecked(settings.getBoolean("performanceHintEnabled", false));
+        performanceHintCheckBox.setOnCheckedChangeListener((buttonView, isChecked) ->
+                settings.edit().putBoolean("performanceHintEnabled", isChecked).apply());
         diagnosticsCheckBox.setChecked(settings.getBoolean("diagnosticsEnabled", false));
         diagnosticsCheckBox.setOnCheckedChangeListener((buttonView, isChecked) ->
                 settings.edit().putBoolean("diagnosticsEnabled", isChecked).apply());
@@ -404,6 +409,7 @@ public class MainActivity extends AppCompatActivity {
         intent.putExtra("mode", selectedMode);
         intent.putExtra("orientation", landscapeCheckBox.isChecked());
         intent.putExtra("diagnosticsEnabled", diagnosticsCheckBox.isChecked());
+        intent.putExtra("performanceHintEnabled", performanceHintCheckBox.isChecked());
         intent.putExtra("device", selected.getInner());
         intent.putExtra("deadzonePercent", deadzoneSeekBar.getProgress());
         intent.putExtra("adaptiveStrategy", adaptiveStrategySpinner.getSelectedItemPosition());

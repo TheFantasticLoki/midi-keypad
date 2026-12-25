@@ -27,6 +27,7 @@
     <string name="select_mode_text">Select mode</string>
     <string name="select_midi_device_text">Select MIDI device</string>
     <string name="landscape_checkbox_text">Landscape</string>
+    <string name="performance_hint_checkbox_text">Performance hint (experimental, Android 12+)</string>
     <string name="diagnostics_checkbox_text">Diagnostics (latency readout, dropped-tap markers, tap log)</string>
     <string name="midi_no_devices">No MIDI devices found.</string>
     <string name="no_devices_cant_start_text">Cannot start, as there are no MIDI devices.</string>

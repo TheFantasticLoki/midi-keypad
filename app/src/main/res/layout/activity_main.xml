@@ -75,6 +75,13 @@
                 android:layout_gravity="center_horizontal"
                 android:text="@string/diagnostics_checkbox_text" />
 
+            <CheckBox
+                android:id="@+id/performance_hint_checkbox"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center_horizontal"
+                android:text="@string/performance_hint_checkbox_text" />
+
             <LinearLayout
                 android:id="@+id/settings_panel"
                 android:layout_width="match_parent"

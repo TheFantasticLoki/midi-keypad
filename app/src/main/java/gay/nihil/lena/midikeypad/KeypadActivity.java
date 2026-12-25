@@ -59,8 +59,22 @@ public class KeypadActivity extends AppCompatActivity {
     private long lastHandledNs;
     private KeypadData lastDecision;
 
+    /** Null unless the experimental performance-hint option is on and supported. */
+    private TouchPerformanceHint performanceHint;
+
     @SuppressLint("ClickableViewAccessibility")
     View.OnTouchListener touchListener = (v, event) -> {
+        TouchPerformanceHint hint = performanceHint;
+        if (hint == null) {
+            return dispatchTouch(v, event);
+        }
+        long start = System.nanoTime();
+        boolean result = dispatchTouch(v, event);
+        hint.reportWork(System.nanoTime() - start);
+        return result;
+    };
+
+    private boolean dispatchTouch(View v, MotionEvent event) {
         TapDiagnostics diag = diagnostics;
         if (diag == null) {
             return handleTouch(v, event);
@@ -102,13 +116,9 @@ public class KeypadActivity extends AppCompatActivity {
                 hapticStartNs, hapticEndNs, sendStartNs, sendEndNs,
                 note, reason, press ? noteOnSentThisEvent : sendEndNs > 0,
                 handler == null ? "" : handler.describeState());
-        // handleTouch already invalidates the overlay on presses. Redraw on lifts too, so
-        // the readout picks up the touch rate measured while a finger slid.
-        if (!press) {
-            v.invalidate();
-        }
+        diag.requestReadoutRefresh(v);
         return result;
-    };
+    }
 
     private boolean handleTouch(View v, MotionEvent event) {
         if (port == null) {
@@ -131,10 +141,6 @@ public class KeypadActivity extends AppCompatActivity {
             lastHandledNs = System.nanoTime();
             lastDecision = data;
         }
-        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
-            v.invalidate();
-        }
-
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP) {
             int pointerId = event.getPointerId(event.getActionIndex());
             Integer note = activePointerNotes.remove(pointerId);
@@ -144,25 +150,39 @@ public class KeypadActivity extends AppCompatActivity {
             }
         }
 
-        if (data != null && data.handled) {
-            if (data.sendMidi) {
-                if (data.on) {
-                    int pointerId = event.getPointerId(event.getActionIndex());
-                    activePointerNotes.put(pointerId, data.code);
-                    if (diagnostics != null) {
-                        hapticStartNs = System.nanoTime();
-                    }
-                    performTapHapticFeedback(v);
-                    if (diagnostics != null) {
-                        hapticEndNs = System.nanoTime();
-                    }
-                }
-                sendNote(data.on, data.code);
+        boolean handled = data != null && data.handled;
+        // Latency-critical order: the MIDI note goes out first; haptics and the overlay
+        // redraw only after it.
+        if (handled && data.sendMidi) {
+            if (data.on) {
+                activePointerNotes.put(event.getPointerId(event.getActionIndex()), data.code);
             }
-            return true;
+            sendNote(data.on, data.code);
+            if (data.on) {
+                if (diagnostics != null) {
+                    hapticStartNs = System.nanoTime();
+                }
+                performTapHapticFeedback(v);
+                if (diagnostics != null) {
+                    hapticEndNs = System.nanoTime();
+                }
+            }
         }
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            invalidateOverlayIfChanged(v);
+        }
+        return handled;
+    }
 
-        return false;
+    private long lastOverlayState = Long.MIN_VALUE;
+
+    /** Redraws the overlay only when the handler's targets or deadzone actually moved. */
+    private void invalidateOverlayIfChanged(View v) {
+        long state = handler.overlayState();
+        if (state != lastOverlayState) {
+            lastOverlayState = state;
+            v.invalidate();
+        }
     }
 
     private void performTapHapticFeedback(View view) {
@@ -173,6 +193,7 @@ public class KeypadActivity extends AppCompatActivity {
     }
 
     private static final byte[] buffer = new byte[3];
+    private boolean sendErrorReported;
 
     void sendNote(boolean on, int code) {
         boolean shouldSend = on ? noteTracker.noteOn(code) : noteTracker.noteOff(code);
@@ -209,7 +230,13 @@ public class KeypadActivity extends AppCompatActivity {
                 noteTracker.noteOffSent(code);
             }
         } catch (IOException e) {
-            Toast.makeText(getApplicationContext(), "Error while transmitting data", Toast.LENGTH_LONG).show();
+            // Report once; a dead port would otherwise raise a toast on every tap.
+            if (!sendErrorReported) {
+                sendErrorReported = true;
+                Log.e("KeypadActivity", "MIDI send failed", e);
+                Toast.makeText(getApplicationContext(), "Error while transmitting data",
+                        Toast.LENGTH_LONG).show();
+            }
         }
     }
 
@@ -314,6 +341,14 @@ public class KeypadActivity extends AppCompatActivity {
         }
         binding.fullscreenContent.setImageDrawable(drawable);
         binding.keypadOverlay.setHandler(handler);
+        if (getIntent().getBooleanExtra("performanceHintEnabled", false)) {
+            performanceHint = TouchPerformanceHint.create(this);
+            if (performanceHint == null) {
+                Toast.makeText(getApplicationContext(),
+                        "Performance hint is not supported on this device",
+                        Toast.LENGTH_LONG).show();
+            }
+        }
         if (getIntent().getBooleanExtra("diagnosticsEnabled", false)) {
             diagnostics = new TapDiagnostics(getExternalFilesDir("taplogs"), buildLogHeader());
             binding.keypadOverlay.setDiagnostics(diagnostics);
@@ -373,6 +408,7 @@ public class KeypadActivity extends AppCompatActivity {
         sb.append("# device=").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
                 .append(" sdk=").append(Build.VERSION.SDK_INT).append('\n');
         sb.append("# mode=").append(mode).append('\n');
+        sb.append("# performanceHint=").append(performanceHint != null).append('\n');
         sb.append("# nanosecondTimestamps=").append(TapDiagnostics.hasNanosecondTimestamps())
                 .append('\n');
         sb.append("# midiChannel=").append(midiChannel).append('\n');
@@ -430,6 +466,9 @@ public class KeypadActivity extends AppCompatActivity {
         }
         if (diagnostics != null) {
             diagnostics.close();
+        }
+        if (performanceHint != null) {
+            performanceHint.close();
         }
         if (diagnostics != null && diagnostics.getFile() != null) {
             Toast.makeText(getApplicationContext(), "Tap log saved: "

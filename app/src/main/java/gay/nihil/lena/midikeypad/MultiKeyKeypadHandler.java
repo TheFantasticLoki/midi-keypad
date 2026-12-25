@@ -69,6 +69,11 @@ public class MultiKeyKeypadHandler extends KeypadHandler {
     }
 
     @Override
+    public long overlayState() {
+        return mapping.overlayStateHash();
+    }
+
+    @Override
     public String lastRejectReason() {
         return mapping.getLastRejectReason();
     }

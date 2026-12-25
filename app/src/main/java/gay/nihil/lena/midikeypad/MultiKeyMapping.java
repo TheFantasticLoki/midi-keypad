@@ -139,6 +139,21 @@ final class MultiKeyMapping {
         return notes[updatedKeyIndex];
     }
 
+    /** A hash of everything the overlay draws; it changes whenever the overlay would. */
+    long overlayStateHash() {
+        long h = 17;
+        for (int i = 0; i < keyCount; i++) {
+            h = h * 31 + Float.floatToIntBits(centers[i]);
+        }
+        for (int i = 0; i < keyCount - 1; i++) {
+            h = h * 31 + Float.floatToIntBits(getEffectiveDeadzoneHalfWidthRatio(i));
+            if (hasDeadzoneCluster(i)) {
+                h = h * 31 + Float.floatToIntBits(getDeadzoneClusterCenterRatio(i));
+            }
+        }
+        return h * 31 + Float.floatToIntBits(getLayoutShiftRatio());
+    }
+
     String getLastRejectReason() {
         return lastRejectReason;
     }
