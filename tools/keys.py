@@ -472,6 +472,21 @@ def cmd_build(args):
                 print(os.path.relpath(os.path.join(out, f)))
 
 
+def parse_github_remote(url):
+    """OWNER/NAME from an https or ssh GitHub remote URL, else None."""
+    m = re.match(r"^(?:https://(?:[^@/]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)"
+                 r"([^/]+)/([^/]+?)(?:\.git)?/?$", url.strip())
+    return f"{m.group(1)}/{m.group(2)}" if m else None
+
+
+def origin_repo():
+    """The repository this checkout pushes to. Deliberately the 'origin' remote: in a fork,
+    gh's default can be the parent project, and its secrets aren't yours to set."""
+    r = subprocess.run(["git", "-C", REPO, "remote", "get-url", "origin"],
+                       capture_output=True, text=True)
+    return parse_github_remote(r.stdout) if r.returncode == 0 else None
+
+
 def cmd_ci(args):
     meta = load_key(args.name)
     secret = get_secret(meta, interactive=True)
@@ -489,13 +504,13 @@ def cmd_ci(args):
         return
     if not shutil.which("gh"):
         fail("the GitHub CLI (gh) isn't installed; use --print and add the secrets by hand")
-    repo = args.repo or subprocess.run(
-        ["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"],
-        cwd=REPO, capture_output=True, text=True).stdout.strip()
+    repo = args.repo or origin_repo()
     if not repo:
-        fail("couldn't tell which GitHub repository to use; pass --repo OWNER/NAME")
+        fail("couldn't tell which GitHub repository to use (no GitHub 'origin' remote); "
+             "pass --repo OWNER/NAME")
     if not args.yes:
-        answer = input(f"Set the 4 release-signing secrets on {repo} from key '{args.name}' "
+        source = "" if args.repo else " (your 'origin' remote; --repo picks another)"
+        answer = input(f"Set the 4 release-signing secrets on {repo}{source} from key '{args.name}' "
                        f"(SHA-256 {meta['sha256'][:23]}...)? Existing values are replaced. [y/N] ")
         if answer.strip().lower() not in ("y", "yes"):
             fail("cancelled")

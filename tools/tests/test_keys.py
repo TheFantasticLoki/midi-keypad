@@ -261,6 +261,41 @@ class CiExportPasswordRemove(KeysTestCase):
         self.assertIn("cancelled", err)
         self.assertFalse(any("secret" in c.args[0] for c in run.call_args_list))
 
+    def test_github_remote_parsing(self):
+        cases = {
+            "https://github.com/TheOwner/midi-keypad.git": "TheOwner/midi-keypad",
+            "https://github.com/TheOwner/midi-keypad": "TheOwner/midi-keypad",
+            "https://user@github.com/TheOwner/midi-keypad.git\n": "TheOwner/midi-keypad",
+            "git@github.com:TheOwner/midi.keypad.git": "TheOwner/midi.keypad",
+            "ssh://git@github.com/TheOwner/midi-keypad.git": "TheOwner/midi-keypad",
+            "https://gitlab.com/TheOwner/midi-keypad.git": None,
+            "/local/path/repo": None,
+        }
+        for url, repo in cases.items():
+            self.assertEqual(keys.parse_github_remote(url), repo, url)
+
+    def test_ci_targets_origin_not_the_upstream_parent(self):
+        self.create("release")
+        real_run = keys.subprocess.run
+
+        def fake_run(cmd, *a, **kw):
+            if cmd[:2] == ["git", "-C"]:
+                return real_run(["echo", "https://github.com/me/fork.git"], capture_output=True,
+                                text=True)
+            if cmd[:2] == ["gh", "repo"]:
+                raise AssertionError("must not ask gh, which may answer with the parent repo")
+            return mock.DEFAULT
+
+        with mock.patch.object(keys.shutil, "which", lambda _: "/usr/bin/gh"), \
+                mock.patch.object(keys.subprocess, "run", side_effect=fake_run) as run, \
+                mock.patch("builtins.input", return_value="y") as ask:
+            code, _, err = self.keys("ci", "release")
+        self.assertEqual(code, 0, err)
+        self.assertIn("me/fork (your 'origin' remote", ask.call_args.args[0])
+        secret_calls = [c for c in run.call_args_list if c.args[0][:3] == ["gh", "secret", "set"]]
+        self.assertEqual(len(secret_calls), 4)
+        self.assertTrue(all("me/fork" in c.args[0] for c in secret_calls))
+
     def test_ci_sets_secrets_through_stdin_not_argv(self):
         self.create("release")
         password = json.loads(FakeStore.values["release"])["storePassword"]
