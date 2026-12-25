@@ -13,3 +13,5 @@
 .externalNativeBuild
 .cxx
 local.properties
+/taplogs/
+__pycache__/

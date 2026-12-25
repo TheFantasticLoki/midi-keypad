@@ -20,6 +20,13 @@
         <item>Recent position history</item>
         <item>Rapid tap alternation</item>
     </string-array>
+    <string-array name="touch_filters">
+        <item>Off (position only)</item>
+        <item>Rescue finger taps in the deadzone</item>
+        <item>Rescue, and block middle-finger taps</item>
+    </string-array>
+    <string name="touch_filter_label">Middle-finger filter (touch shape)</string>
+    <string name="touch_filter_hint">Learns how your index/ring taps differ from middle-finger taps by height, pressure and contact size. Starts acting after about 15 taps of each kind.</string>
     <string-array name="custom_layouts">
         <item>Static equal-width lanes</item>
         <item>Dynamic adaptive lane centers</item>
@@ -27,6 +34,8 @@
     <string name="select_mode_text">Select mode</string>
     <string name="select_midi_device_text">Select MIDI device</string>
     <string name="landscape_checkbox_text">Landscape</string>
+    <string name="performance_hint_checkbox_text">Performance hint (experimental, Android 12+)</string>
+    <string name="diagnostics_checkbox_text">Diagnostics (latency readout, dropped-tap markers, tap log)</string>
     <string name="midi_no_devices">No MIDI devices found.</string>
     <string name="no_devices_cant_start_text">Cannot start, as there are no MIDI devices.</string>
     <string name="device_null_error_text">Error with the selected device.</string>

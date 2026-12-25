@@ -28,6 +28,13 @@ final class MultiKeyMapping {
     private float layoutShiftRatio;
     private float initialLayoutShiftRatio;
     private boolean layoutInitialized;
+    /**
+     * Why the last tap was dropped, "rescued" if the touch-shape filter sent a tap the
+     * position rules dropped, or null for an ordinary accepted tap.
+     */
+    private String lastRejectReason;
+    private TouchShapeFilter touchFilter;
+    private int touchFilterMode = TouchShapeFilter.OFF;
 
     MultiKeyMapping(int[] notes, int deadzonePercent, int historySize,
                     int maxShiftPercent, int layout) {
@@ -65,27 +72,79 @@ final class MultiKeyMapping {
         }
     }
 
+    /** Turn on the touch-shape filter (see TouchShapeFilter); OFF keeps position-only rules. */
+    void setTouchFilter(int mode, double threshold) {
+        touchFilterMode = mode;
+        touchFilter = mode == TouchShapeFilter.OFF ? null : new TouchShapeFilter(threshold);
+    }
+
+    /**
+     * Decide a press from its position and, if the touch-shape filter is on, from its
+     * vertical position, pressure and contact size. With the filter off this is exactly
+     * noteForTap.
+     */
+    Integer noteForTouch(float x, float y, float width, float height,
+                         float pressure, float touchMajor, long eventTime) {
+        Integer note = noteForTap(x, width, eventTime);
+        if (touchFilter == null || height <= 0 || width <= 0) {
+            return note;
+        }
+        double relativeY = y / height;
+        double size = touchMajor / height;
+        boolean droppedInDeadzone = note == null && lastRejectReason != null
+                && lastRejectReason.startsWith("deadzone");
+
+        Integer result = note;
+        if (droppedInDeadzone && touchFilter.looksLikeFinger(relativeY, pressure, size)) {
+            float position = clamp(x / width, 0f, 0.999999f);
+            int keyIndex = adaptive ? nearestAdaptiveKeyAt(position)
+                    : Math.min(keyCount - 1, (int) (position * keyCount));
+            result = notes[keyIndex];
+            lastRejectReason = "rescued";
+        } else if (note != null && touchFilterMode == TouchShapeFilter.RESCUE_AND_BLOCK
+                && touchFilter.looksLikeMiddle(relativeY, pressure, size)) {
+            result = null;
+            lastRejectReason = "touch_shape";
+        }
+        // Learn from the position decision, never from the filter's own override.
+        if (note != null || droppedInDeadzone) {
+            touchFilter.learn(note != null, relativeY, pressure, size);
+        }
+        return result;
+    }
+
     Integer noteForTap(float x, float width) {
         return noteForTap(x, width, 0);
     }
 
     Integer noteForTap(float x, float width, long eventTime) {
+        lastRejectReason = null;
         if (width <= 0) {
+            lastRejectReason = "no_width";
             return null;
         }
 
         float position = clamp(x / width, 0f, 0.999999f);
         if (!adaptive) {
             int keyIndex = staticKeyAt(position);
-            return keyIndex < 0 ? null : notes[keyIndex];
+            if (keyIndex < 0) {
+                lastRejectReason = "deadzone";
+                return null;
+            }
+            return notes[keyIndex];
         }
 
         int keyIndex = nearestAdaptiveKeyAt(position);
         boolean inDeadzone = adaptiveDeadzoneAt(position);
         if (screenContextEnabled) {
             int deadzoneBoundary = adaptiveDeadzoneBoundaryAt(position);
+            String reason = "deadzone";
             if (deadzoneBoundary < 0) {
                 deadzoneBoundary = learnedDeadzoneBoundaryAt(position);
+                reason = "deadzone_cluster";
+            }
+            if (deadzoneBoundary < 0) {
+                reason = "deadzone_margin";
             }
             int trackedBoundary = deadzoneBoundary >= 0
                     ? deadzoneBoundary : nearbyDeadzoneBoundaryAt(position);
@@ -95,16 +154,19 @@ final class MultiKeyMapping {
                     maxShiftPercent, trackedBoundary, deadzoneCenter);
             applyFingerClusters(clusters);
             if (deadzoneBoundary >= 0 || trackedBoundary >= 0) {
+                lastRejectReason = reason;
                 return null;
             }
         } else if (inDeadzone) {
             recordPosition(keyIndex, position);
+            lastRejectReason = "deadzone";
             return null;
         }
 
         if (!screenContextEnabled) {
             float allowedDistance = targetWidthPercent / 200f + maxShiftPercent / 100f;
             if (Math.abs(position - centers[keyIndex]) > allowedDistance) {
+                lastRejectReason = "out_of_range";
                 return null;
             }
             recordPosition(keyIndex, position);
@@ -112,13 +174,55 @@ final class MultiKeyMapping {
 
         int updatedKeyIndex = nearestAdaptiveKeyAt(position);
         if (adaptiveDeadzoneAt(position)) {
+            lastRejectReason = "deadzone_after_update";
             return null;
         }
         float allowedDistance = targetWidthPercent / 200f + maxShiftPercent / 100f;
         if (Math.abs(position - centers[updatedKeyIndex]) > allowedDistance) {
+            lastRejectReason = "out_of_range";
             return null;
         }
         return notes[updatedKeyIndex];
+    }
+
+    /** A hash of everything the overlay draws; it changes whenever the overlay would. */
+    long overlayStateHash() {
+        long h = 17;
+        for (int i = 0; i < keyCount; i++) {
+            h = h * 31 + Float.floatToIntBits(centers[i]);
+        }
+        for (int i = 0; i < keyCount - 1; i++) {
+            h = h * 31 + Float.floatToIntBits(getEffectiveDeadzoneHalfWidthRatio(i));
+            if (hasDeadzoneCluster(i)) {
+                h = h * 31 + Float.floatToIntBits(getDeadzoneClusterCenterRatio(i));
+            }
+        }
+        return h * 31 + Float.floatToIntBits(getLayoutShiftRatio());
+    }
+
+    String getLastRejectReason() {
+        return lastRejectReason;
+    }
+
+    /** Diagnostics only: target centers and effective dead-band half-widths, as screen ratios. */
+    String describeState() {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < keyCount; i++) {
+            if (i > 0) {
+                sb.append(' ');
+            }
+            sb.append(String.format(java.util.Locale.US, "c%d=%.4f", i, centers[i]));
+        }
+        for (int i = 0; i < keyCount - 1; i++) {
+            float half = adaptive ? getEffectiveDeadzoneHalfWidthRatio(i)
+                    : getDeadzoneHalfWidthRatio(i);
+            sb.append(String.format(java.util.Locale.US, " dz%d=%.4f/%.4f",
+                    i, adaptive ? getDeadzoneCenterRatio(i) : (i + 1f) / keyCount, half));
+        }
+        if (touchFilter != null) {
+            sb.append(' ').append(touchFilter.describe());
+        }
+        return sb.toString();
     }
 
     int getKeyCount() {

@@ -2,6 +2,47 @@ plugins {
     id 'com.android.application'
 }
 
+// Signing (see README "Signing"). In order of precedence:
+//  1. CI: RELEASE_KEYSTORE_PATH and friends in the environment sign release builds.
+//  2. A key managed by tools/keys.py, chosen with -Psigning.release=NAME (or
+//     -Psigning.debug=NAME), or saved for this checkout in local.properties by
+//     `tools/keys.py use`. The keystore and password come from your user config and
+//     system keyring, never from the repo.
+//  3. Otherwise debug builds use this machine's Android debug key and release builds
+//     are left unsigned.
+def releaseKeystore = System.getenv("RELEASE_KEYSTORE_PATH")
+def localProperties = new Properties()
+if (rootProject.file("local.properties").exists()) {
+    rootProject.file("local.properties").withInputStream { localProperties.load(it) }
+}
+def selectedKey = { String buildType ->
+    project.findProperty("signing." + buildType) ?: localProperties.getProperty("signing." + buildType)
+}
+// Only look keys up when a task for that build type was asked for, so a debug build or
+// a test run never touches the release key (or a keyring prompt).
+def wanted = { String buildType ->
+    gradle.startParameter.taskNames.any {
+        def task = it.tokenize(":").last()
+        task.toLowerCase().contains(buildType) || task in ["build", "assemble", "bundle"]
+    }
+}
+def resolveKey = { String name ->
+    def python = project.findProperty("python") ?:
+            (System.getProperty("os.name").toLowerCase().contains("windows") ? "python" : "python3")
+    def out = new ByteArrayOutputStream()
+    def err = new ByteArrayOutputStream()
+    def result = project.exec {
+        commandLine python, rootProject.file("tools/keys.py").absolutePath, "gradle", name
+        standardOutput = out
+        errorOutput = err
+        ignoreExitValue = true
+    }
+    if (result.exitValue != 0) {
+        throw new GradleException("Signing key '" + name + "': " + err.toString().trim())
+    }
+    return new groovy.json.JsonSlurper().parseText(out.toString())
+}
+
 android {
     namespace 'gay.nihil.lena.midikeypad'
     compileSdk 33
@@ -10,14 +51,48 @@ android {
         applicationId "gay.nihil.lena.midikeypad"
         minSdk 23
         targetSdk 33
-        versionCode 1
-        versionName "1.0"
+        // Overridable from the command line: -PversionCode=10203 -PversionName=1.2.3
+        versionCode((project.findProperty("versionCode") ?: "1") as Integer)
+        versionName(project.findProperty("versionName") ?: "1.0")
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (releaseKeystore) {
+            ci {
+                storeFile file(releaseKeystore)
+                storePassword System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
+        ["debug", "release"].each { buildType ->
+            def name = selectedKey(buildType)
+            if (name && wanted(buildType) && !(buildType == "release" && releaseKeystore)) {
+                def key = resolveKey(name)
+                create("managed" + buildType.capitalize()) {
+                    storeFile file(key.storeFile)
+                    storePassword key.storePassword
+                    keyAlias key.keyAlias
+                    keyPassword key.keyPassword
+                }
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (signingConfigs.findByName("managedDebug")) {
+                signingConfig signingConfigs.managedDebug
+            }
+        }
         release {
+            if (releaseKeystore) {
+                signingConfig signingConfigs.ci
+            } else if (signingConfigs.findByName("managedRelease")) {
+                signingConfig signingConfigs.managedRelease
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
