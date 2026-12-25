@@ -51,6 +51,7 @@ final class TapDiagnostics {
     private int presses;
     private int accepted;
     private int suppressed;
+    private int rescued;
     private final Map<String, Integer> rejections = new LinkedHashMap<>();
 
     private final float[] markerX = new float[MAX_MARKERS];
@@ -202,6 +203,9 @@ final class TapDiagnostics {
             }
             if (note >= 0) {
                 accepted++;
+                if ("rescued".equals(reason)) {
+                    rescued++;
+                }
                 if (midiSent) {
                     send.add(sendUs);
                     toMidi.add(toMidiUs);
@@ -300,10 +304,10 @@ final class TapDiagnostics {
 
     String summaryLine() {
         return String.format(Locale.US,
-                "presses=%d accepted=%d suppressed=%d rejected=%s "
+                "presses=%d accepted=%d rescued=%d suppressed=%d rejected=%s "
                         + "inputDelayUs(p50/p95)=%d/%d handleUs=%d/%d hapticUs=%d/%d "
                         + "sendUs=%d/%d toMidiUs=%d/%d eventToMidiUs=%d/%d touchIntervalUs=%d/%d",
-                presses, accepted, suppressed, rejections,
+                presses, accepted, rescued, suppressed, rejections,
                 inputDelay.percentile(50), inputDelay.percentile(95),
                 handle.percentile(50), handle.percentile(95),
                 haptic.percentile(50), haptic.percentile(95),
@@ -381,7 +385,8 @@ final class TapDiagnostics {
                 String.format(Locale.US, "presses %d  sent %d  dup %d  dropped %d (%.1f%%)",
                         presses, accepted - suppressed, suppressed, rejected,
                         presses == 0 ? 0f : 100f * rejected / presses),
-                rejections.isEmpty() ? "" : "dropped by " + rejections,
+                (rescued > 0 ? "rescued by touch shape " + rescued + "  " : "")
+                        + (rejections.isEmpty() ? "" : "dropped by " + rejections),
         };
     }
 

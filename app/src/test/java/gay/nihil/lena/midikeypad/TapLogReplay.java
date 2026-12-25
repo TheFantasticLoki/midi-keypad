@@ -34,8 +34,11 @@ public final class TapLogReplay {
         int pointerId;
         long eventTimeNs;
         float x;
+        float y;
         int viewW;
+        int viewH;
         float touchMajor;
+        float pressure;
         int note;
         String reason;
         long inputDelayUs;
@@ -84,8 +87,11 @@ public final class TapLogReplay {
             r.pointerId = Integer.parseInt(f[2]);
             r.eventTimeNs = Long.parseLong(f[3]);
             r.x = Float.parseFloat(f[4]);
+            r.y = Float.parseFloat(f[5]);
             r.viewW = Integer.parseInt(f[6]);
+            r.viewH = Integer.parseInt(f[7]);
             r.touchMajor = Float.parseFloat(f[8]);
+            r.pressure = Float.parseFloat(f[10]);
             r.note = Integer.parseInt(f[14]);
             r.reason = f[15];
             r.inputDelayUs = Long.parseLong(f[17]);
@@ -111,13 +117,16 @@ public final class TapLogReplay {
             notes[i] = i < parts.length ? Integer.parseInt(parts[i]) : 60 + i;
         }
         // Same defaults as KeypadActivity.
-        return new MultiKeyMapping(notes,
+        MultiKeyMapping mapping = new MultiKeyMapping(notes,
                 intSetting(s, "customDeadzonePercent", 8),
                 intSetting(s, "historySize", 12),
                 intSetting(s, "maxShiftPercent", 8),
                 intSetting(s, "customLayout", MultiKeyMapping.ADAPTIVE_LANES),
                 !"false".equals(s.get("screenContextEnabled")),
                 intSetting(s, "targetWidthPercent", 40));
+        mapping.setTouchFilter(intSetting(s, "touchFilterMode", TouchShapeFilter.OFF),
+                intSetting(s, "touchFilterThreshold", 4));
+        return mapping;
     }
 
     static void report(Log log, Map<String, String> overrides, PrintStream out) {
@@ -151,9 +160,11 @@ public final class TapLogReplay {
             int agree = 0;
             for (int i = 0; i < presses.size(); i++) {
                 Row r = presses.get(i);
-                Integer n = mapping.noteForTap(r.x, r.viewW, r.eventTimeNs / 1_000_000L);
+                Integer n = mapping.noteForTouch(r.x, r.y, r.viewW, r.viewH, r.pressure,
+                        r.touchMajor, r.eventTimeNs / 1_000_000L);
                 notes[i] = n == null ? -1 : n;
-                reasons[i] = n == null ? mapping.getLastRejectReason() : "";
+                String reason = mapping.getLastRejectReason();
+                reasons[i] = reason == null ? "" : reason;
                 if (notes[i] == r.note) {
                     agree++;
                 }
@@ -204,6 +215,7 @@ public final class TapLogReplay {
     private static void summarizeDecisions(List<Row> presses, int[] notes, String[] reasons,
                                            long t0, PrintStream out) {
         int dropped = 0;
+        int rescued = 0;
         Map<String, Integer> byReason = new TreeMap<>();
         Map<Integer, Integer> byNote = new TreeMap<>();
         int[] histAll = new int[50];
@@ -240,6 +252,9 @@ public final class TapLogReplay {
                 majorDropped.add(r.touchMajor);
             } else {
                 byNote.merge(notes[i], 1, Integer::sum);
+                if ("rescued".equals(reasons[i])) {
+                    rescued++;
+                }
                 if (gapMs >= 0) {
                     gapAccepted.add(gapMs);
                 }
@@ -249,7 +264,8 @@ public final class TapLogReplay {
         out.printf(Locale.US, "presses %d  sent %d  dropped %d (%.2f%%)  by reason %s%n",
                 presses.size(), presses.size() - dropped, dropped,
                 100.0 * dropped / presses.size(), byReason);
-        out.println("notes sent: " + byNote);
+        out.println("notes sent: " + byNote
+                + (rescued > 0 ? "  (" + rescued + " rescued by touch shape)" : ""));
         StringBuilder minutes = new StringBuilder("dropped per minute:");
         for (Map.Entry<Long, int[]> e : perMinute.entrySet()) {
             minutes.append(String.format(Locale.US, " %d:%d/%d", e.getKey(),

@@ -28,8 +28,13 @@ final class MultiKeyMapping {
     private float layoutShiftRatio;
     private float initialLayoutShiftRatio;
     private boolean layoutInitialized;
-    /** Diagnostics only: why the last noteForTap call returned null, or null if it sent a note. */
+    /**
+     * Why the last tap was dropped, "rescued" if the touch-shape filter sent a tap the
+     * position rules dropped, or null for an ordinary accepted tap.
+     */
     private String lastRejectReason;
+    private TouchShapeFilter touchFilter;
+    private int touchFilterMode = TouchShapeFilter.OFF;
 
     MultiKeyMapping(int[] notes, int deadzonePercent, int historySize,
                     int maxShiftPercent, int layout) {
@@ -65,6 +70,47 @@ final class MultiKeyMapping {
             centers[i] = (i + 0.5f) / keyCount;
             samples.add(new ArrayDeque<>());
         }
+    }
+
+    /** Turn on the touch-shape filter (see TouchShapeFilter); OFF keeps position-only rules. */
+    void setTouchFilter(int mode, double threshold) {
+        touchFilterMode = mode;
+        touchFilter = mode == TouchShapeFilter.OFF ? null : new TouchShapeFilter(threshold);
+    }
+
+    /**
+     * Decide a press from its position and, if the touch-shape filter is on, from its
+     * vertical position, pressure and contact size. With the filter off this is exactly
+     * noteForTap.
+     */
+    Integer noteForTouch(float x, float y, float width, float height,
+                         float pressure, float touchMajor, long eventTime) {
+        Integer note = noteForTap(x, width, eventTime);
+        if (touchFilter == null || height <= 0 || width <= 0) {
+            return note;
+        }
+        double relativeY = y / height;
+        double size = touchMajor / height;
+        boolean droppedInDeadzone = note == null && lastRejectReason != null
+                && lastRejectReason.startsWith("deadzone");
+
+        Integer result = note;
+        if (droppedInDeadzone && touchFilter.looksLikeFinger(relativeY, pressure, size)) {
+            float position = clamp(x / width, 0f, 0.999999f);
+            int keyIndex = adaptive ? nearestAdaptiveKeyAt(position)
+                    : Math.min(keyCount - 1, (int) (position * keyCount));
+            result = notes[keyIndex];
+            lastRejectReason = "rescued";
+        } else if (note != null && touchFilterMode == TouchShapeFilter.RESCUE_AND_BLOCK
+                && touchFilter.looksLikeMiddle(relativeY, pressure, size)) {
+            result = null;
+            lastRejectReason = "touch_shape";
+        }
+        // Learn from the position decision, never from the filter's own override.
+        if (note != null || droppedInDeadzone) {
+            touchFilter.learn(note != null, relativeY, pressure, size);
+        }
+        return result;
     }
 
     Integer noteForTap(float x, float width) {
@@ -172,6 +218,9 @@ final class MultiKeyMapping {
                     : getDeadzoneHalfWidthRatio(i);
             sb.append(String.format(java.util.Locale.US, " dz%d=%.4f/%.4f",
                     i, adaptive ? getDeadzoneCenterRatio(i) : (i + 1f) / keyCount, half));
+        }
+        if (touchFilter != null) {
+            sb.append(' ').append(touchFilter.describe());
         }
         return sb.toString();
     }

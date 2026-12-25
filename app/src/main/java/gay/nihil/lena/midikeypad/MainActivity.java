@@ -29,6 +29,7 @@ public class MainActivity extends AppCompatActivity {
     Spinner device_spinner;
     Spinner adaptiveStrategySpinner;
     Spinner customLayoutSpinner;
+    Spinner touchFilterSpinner;
     CheckBox landscapeCheckBox;
     CheckBox screenContextCheckBox;
     CheckBox diagnosticsCheckBox;
@@ -81,6 +82,7 @@ public class MainActivity extends AppCompatActivity {
                 settings.edit().putBoolean("diagnosticsEnabled", isChecked).apply());
         adaptiveStrategySpinner = findViewById(R.id.adaptive_strategy_spinner);
         customLayoutSpinner = findViewById(R.id.custom_layout_spinner);
+        touchFilterSpinner = findViewById(R.id.touch_filter_spinner);
         deadzoneSeekBar = findViewById(R.id.deadzone_seekbar);
         historySeekBar = findViewById(R.id.history_seekbar);
         maxShiftSeekBar = findViewById(R.id.max_shift_seekbar);
@@ -126,6 +128,22 @@ public class MainActivity extends AppCompatActivity {
         customLayoutSpinner.setAdapter(customLayoutAdapter);
         customLayoutSpinner.setSelection(settings.getInt(
                 "customLayout", MultiKeyMapping.ADAPTIVE_LANES));
+
+        ArrayAdapter<CharSequence> touchFilterAdapter = ArrayAdapter.createFromResource(this,
+                R.array.touch_filters, android.R.layout.simple_spinner_item);
+        touchFilterAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        touchFilterSpinner.setAdapter(touchFilterAdapter);
+        touchFilterSpinner.setSelection(settings.getInt("touchFilterMode", TouchShapeFilter.OFF));
+        touchFilterSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                settings.edit().putInt("touchFilterMode", position).apply();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {
+            }
+        });
 
         customChannelPicker.setMinValue(1);
         customChannelPicker.setMaxValue(16);
@@ -429,6 +447,8 @@ public class MainActivity extends AppCompatActivity {
             intent.putExtra("customDeadzonePercent", deadzoneSeekBar.getProgress());
             intent.putExtra("midiChannel", customChannelPicker.getValue());
             intent.putExtra("screenContextEnabled", screenContextCheckBox.isChecked());
+            intent.putExtra("touchFilterMode", touchFilterSpinner.getSelectedItemPosition());
+            intent.putExtra("touchFilterThreshold", 4);
         }
         startActivity(intent);
     };

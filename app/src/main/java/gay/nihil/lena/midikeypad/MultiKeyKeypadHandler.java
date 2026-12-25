@@ -44,8 +44,10 @@ public class MultiKeyKeypadHandler extends KeypadHandler {
         int pointerId = event.getPointerId(pointerIndex);
 
         if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
-            Integer note = mapping.noteForTap(event.getX(pointerIndex),
-                    view.getWidth(), event.getEventTime());
+            Integer note = mapping.noteForTouch(event.getX(pointerIndex),
+                    event.getY(pointerIndex), view.getWidth(), view.getHeight(),
+                    event.getPressure(pointerIndex), event.getTouchMajor(pointerIndex),
+                    event.getEventTime());
             if (note == null) {
                 pointerNotes.put(pointerId, -1);
                 return KeypadData.consumedOnly();
@@ -66,6 +68,10 @@ public class MultiKeyKeypadHandler extends KeypadHandler {
         }
 
         return new KeypadData(false, false, 0);
+    }
+
+    void setTouchFilter(int mode, double threshold) {
+        mapping.setTouchFilter(mode, threshold);
     }
 
     @Override

@@ -9,7 +9,7 @@ pkg="$root/app/src/main/java/gay/nihil/lena/midikeypad"
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 javac -nowarn -d "$out" \
-    "$pkg/MultiKeyMapping.java" "$pkg/ScreenTapContext.java" "$pkg/KeypadModes.java" \
+    "$pkg/MultiKeyMapping.java" "$pkg/ScreenTapContext.java" "$pkg/KeypadModes.java" "$pkg/TouchShapeFilter.java" \
     "$root/app/src/test/java/gay/nihil/lena/midikeypad/TapLogReplay.java"
 # With no log given (or only setting=value overrides), use the newest pulled log.
 if [[ $# -eq 0 || "$1" == *=* ]]; then

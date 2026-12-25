@@ -101,6 +101,8 @@ public class KeypadActivity extends AppCompatActivity {
                 reason = "no_midi_port";
             } else if (lastDecision != null && lastDecision.sendMidi) {
                 note = lastDecision.code;
+                // Null for ordinary taps; "rescued" when the touch-shape filter sent it.
+                reason = handler.lastRejectReason();
             } else {
                 reason = handler == null ? "no_handler" : handler.lastRejectReason();
                 if (reason == null) {
@@ -299,6 +301,9 @@ public class KeypadActivity extends AppCompatActivity {
                         getIntent().getIntExtra("customLayout", MultiKeyMapping.ADAPTIVE_LANES),
                         getIntent().getBooleanExtra("screenContextEnabled", true),
                         getIntent().getIntExtra("targetWidthPercent", 40));
+                ((MultiKeyKeypadHandler) handler).setTouchFilter(
+                        getIntent().getIntExtra("touchFilterMode", TouchShapeFilter.OFF),
+                        getIntent().getIntExtra("touchFilterThreshold", 4));
                 break;
             }
             case KeypadModes.LEGACY_OSU_STATIC:
@@ -417,7 +422,8 @@ public class KeypadActivity extends AppCompatActivity {
             for (String key : new String[]{"customKeyCount", "customDeadzonePercent",
                     "deadzonePercent", "historySize", "maxShiftPercent", "customLayout",
                     "screenContextEnabled", "targetWidthPercent", "adaptiveStrategy",
-                    "alternationIntervalMs", "orientation"}) {
+                    "alternationIntervalMs", "orientation", "touchFilterMode",
+                    "touchFilterThreshold"}) {
                 if (extras.containsKey(key)) {
                     sb.append("# ").append(key).append('=').append(extras.get(key)).append('\n');
                 }
