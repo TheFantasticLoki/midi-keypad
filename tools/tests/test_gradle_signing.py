@@ -8,6 +8,7 @@ in app/build is signed with this machine's debug key as usual."""
 import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -83,7 +84,11 @@ class GradleSigning(unittest.TestCase):
         r = subprocess.run([self.apksigner, "verify", "--print-certs", apk],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stderr)
-        return [l.split(": ", 1)[1] for l in r.stdout.splitlines() if "certificate DN" in l][0]
+        # The line's prefix varies between build-tools versions ("Signer #1 ...", or with
+        # SDK ranges), so take what follows "certificate DN: ".
+        match = re.search(r"certificate DN: (.+)$", r.stdout, re.M)
+        self.assertIsNotNone(match, r.stdout)
+        return match.group(1).strip()
 
     def badging(self, apk):
         return subprocess.run([self.aapt2, "dump", "badging", apk], capture_output=True,
