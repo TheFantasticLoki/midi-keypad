@@ -102,7 +102,11 @@ public class KeypadActivity extends AppCompatActivity {
                 hapticStartNs, hapticEndNs, sendStartNs, sendEndNs,
                 note, reason, press ? noteOnSentThisEvent : sendEndNs > 0,
                 handler == null ? "" : handler.describeState());
-        // handleTouch already invalidated the overlay on presses; the redraw runs after this.
+        // handleTouch already invalidates the overlay on presses. Redraw on lifts too, so
+        // the readout picks up the touch rate measured while a finger slid.
+        if (!press) {
+            v.invalidate();
+        }
         return result;
     };
 
