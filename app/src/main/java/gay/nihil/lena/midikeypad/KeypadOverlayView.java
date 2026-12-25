@@ -12,6 +12,13 @@ public class KeypadOverlayView extends View {
         super(context, attrs);
     }
 
+    private TapDiagnostics diagnostics;
+
+    public void setDiagnostics(TapDiagnostics diagnostics) {
+        this.diagnostics = diagnostics;
+        invalidate();
+    }
+
     public void setHandler(KeypadHandler handler) {
         this.handler = handler;
         invalidate();
@@ -22,6 +29,10 @@ public class KeypadOverlayView extends View {
         super.onDraw(canvas);
         if (handler != null) {
             handler.drawOverlay(canvas, getWidth(), getHeight(),
+                    getResources().getDisplayMetrics().density);
+        }
+        if (diagnostics != null) {
+            diagnostics.draw(canvas, getWidth(), getHeight(),
                     getResources().getDisplayMetrics().density);
         }
     }

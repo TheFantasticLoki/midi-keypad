@@ -69,6 +69,16 @@ public class MultiKeyKeypadHandler extends KeypadHandler {
     }
 
     @Override
+    public String lastRejectReason() {
+        return mapping.getLastRejectReason();
+    }
+
+    @Override
+    public String describeState() {
+        return mapping.describeState();
+    }
+
+    @Override
     public void cancelTouches() {
         pointerNotes.clear();
     }

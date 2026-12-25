@@ -28,6 +28,8 @@ final class MultiKeyMapping {
     private float layoutShiftRatio;
     private float initialLayoutShiftRatio;
     private boolean layoutInitialized;
+    /** Diagnostics only: why the last noteForTap call returned null, or null if it sent a note. */
+    private String lastRejectReason;
 
     MultiKeyMapping(int[] notes, int deadzonePercent, int historySize,
                     int maxShiftPercent, int layout) {
@@ -70,22 +72,33 @@ final class MultiKeyMapping {
     }
 
     Integer noteForTap(float x, float width, long eventTime) {
+        lastRejectReason = null;
         if (width <= 0) {
+            lastRejectReason = "no_width";
             return null;
         }
 
         float position = clamp(x / width, 0f, 0.999999f);
         if (!adaptive) {
             int keyIndex = staticKeyAt(position);
-            return keyIndex < 0 ? null : notes[keyIndex];
+            if (keyIndex < 0) {
+                lastRejectReason = "deadzone";
+                return null;
+            }
+            return notes[keyIndex];
         }
 
         int keyIndex = nearestAdaptiveKeyAt(position);
         boolean inDeadzone = adaptiveDeadzoneAt(position);
         if (screenContextEnabled) {
             int deadzoneBoundary = adaptiveDeadzoneBoundaryAt(position);
+            String reason = "deadzone";
             if (deadzoneBoundary < 0) {
                 deadzoneBoundary = learnedDeadzoneBoundaryAt(position);
+                reason = "deadzone_cluster";
+            }
+            if (deadzoneBoundary < 0) {
+                reason = "deadzone_margin";
             }
             int trackedBoundary = deadzoneBoundary >= 0
                     ? deadzoneBoundary : nearbyDeadzoneBoundaryAt(position);
@@ -95,16 +108,19 @@ final class MultiKeyMapping {
                     maxShiftPercent, trackedBoundary, deadzoneCenter);
             applyFingerClusters(clusters);
             if (deadzoneBoundary >= 0 || trackedBoundary >= 0) {
+                lastRejectReason = reason;
                 return null;
             }
         } else if (inDeadzone) {
             recordPosition(keyIndex, position);
+            lastRejectReason = "deadzone";
             return null;
         }
 
         if (!screenContextEnabled) {
             float allowedDistance = targetWidthPercent / 200f + maxShiftPercent / 100f;
             if (Math.abs(position - centers[keyIndex]) > allowedDistance) {
+                lastRejectReason = "out_of_range";
                 return null;
             }
             recordPosition(keyIndex, position);
@@ -112,13 +128,37 @@ final class MultiKeyMapping {
 
         int updatedKeyIndex = nearestAdaptiveKeyAt(position);
         if (adaptiveDeadzoneAt(position)) {
+            lastRejectReason = "deadzone_after_update";
             return null;
         }
         float allowedDistance = targetWidthPercent / 200f + maxShiftPercent / 100f;
         if (Math.abs(position - centers[updatedKeyIndex]) > allowedDistance) {
+            lastRejectReason = "out_of_range";
             return null;
         }
         return notes[updatedKeyIndex];
+    }
+
+    String getLastRejectReason() {
+        return lastRejectReason;
+    }
+
+    /** Diagnostics only: target centers and effective dead-band half-widths, as screen ratios. */
+    String describeState() {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < keyCount; i++) {
+            if (i > 0) {
+                sb.append(' ');
+            }
+            sb.append(String.format(java.util.Locale.US, "c%d=%.4f", i, centers[i]));
+        }
+        for (int i = 0; i < keyCount - 1; i++) {
+            float half = adaptive ? getEffectiveDeadzoneHalfWidthRatio(i)
+                    : getDeadzoneHalfWidthRatio(i);
+            sb.append(String.format(java.util.Locale.US, " dz%d=%.4f/%.4f",
+                    i, adaptive ? getDeadzoneCenterRatio(i) : (i + 1f) / keyCount, half));
+        }
+        return sb.toString();
     }
 
     int getKeyCount() {

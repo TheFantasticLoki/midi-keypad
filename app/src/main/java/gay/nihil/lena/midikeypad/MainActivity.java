@@ -31,6 +31,7 @@ public class MainActivity extends AppCompatActivity {
     Spinner customLayoutSpinner;
     CheckBox landscapeCheckBox;
     CheckBox screenContextCheckBox;
+    CheckBox diagnosticsCheckBox;
     SharedPreferences settings;
     SeekBar deadzoneSeekBar;
     SeekBar historySeekBar;
@@ -69,6 +70,10 @@ public class MainActivity extends AppCompatActivity {
         device_spinner = findViewById(R.id.device_spinner);
         landscapeCheckBox = findViewById(R.id.landscape_checkbox);
         screenContextCheckBox = findViewById(R.id.screen_context_checkbox);
+        diagnosticsCheckBox = findViewById(R.id.diagnostics_checkbox);
+        diagnosticsCheckBox.setChecked(settings.getBoolean("diagnosticsEnabled", false));
+        diagnosticsCheckBox.setOnCheckedChangeListener((buttonView, isChecked) ->
+                settings.edit().putBoolean("diagnosticsEnabled", isChecked).apply());
         adaptiveStrategySpinner = findViewById(R.id.adaptive_strategy_spinner);
         customLayoutSpinner = findViewById(R.id.custom_layout_spinner);
         deadzoneSeekBar = findViewById(R.id.deadzone_seekbar);
@@ -398,6 +403,7 @@ public class MainActivity extends AppCompatActivity {
         int selectedMode = mode_spinner.getSelectedItemPosition();
         intent.putExtra("mode", selectedMode);
         intent.putExtra("orientation", landscapeCheckBox.isChecked());
+        intent.putExtra("diagnosticsEnabled", diagnosticsCheckBox.isChecked());
         intent.putExtra("device", selected.getInner());
         intent.putExtra("deadzonePercent", deadzoneSeekBar.getProgress());
         intent.putExtra("adaptiveStrategy", adaptiveStrategySpinner.getSelectedItemPosition());
